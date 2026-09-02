@@ -10,7 +10,9 @@ function MovieCard({
 
   const handleCardClick = () => {
     if (movie.kinopoiskId) {
-      navigate(`/film/${movie.kinopoiskId}`);
+      navigate(`/film/${movie.kinopoiskId}`, { 
+        state: movie  // ← передаём весь объект фильма
+      });
     }
   };
 

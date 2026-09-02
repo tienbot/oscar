@@ -1,6 +1,7 @@
 .header{
     display: flex;
     justify-content: space-between;
+    gap: 10px;
     align-items: center;
     position: fixed;
     top: 0;
@@ -16,15 +17,11 @@ nav{
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    flex-shrink: 0;
 }
 
 .dropdown-menu{
     position: relative;
-}
-
-nav {
-  display: flex;
-  gap: 20px;
 }
 
 /* Родитель dropdown */
@@ -71,10 +68,31 @@ nav {
 .logo{
   display: flex;
   align-items: center;
+  transition: 0.3s ease-out;
 }
 .logo a{
   color: #ffffff;
 }
+.logo:hover{
+  color: #B29930;
+}
+
 .logo img{
   width: 50px;
+}
+.search-container{
+  width: 100%;
+}
+
+.search-container input{
+  height: 35px;
+  width: 70%;
+  display: block;
+  margin-left: auto;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+.search-container input:focus{
+  outline: 2px solid #b19930;
 }

@@ -1,0 +1,125 @@
+/* src/pages/Person/Person.css */
+
+/* Общий контейнер страницы */
+.person-page {
+  margin: 0 auto;
+  max-width: 1200px;
+}
+
+/* Верхняя часть: две колонки */
+.person-header {
+  display: flex;
+  gap: 40px;
+  margin-bottom: 60px;
+}
+
+/* Левая колонка: фото */
+.person-column-left {
+  flex: 0 0 300px;
+}
+
+.person-poster-section {
+  position: sticky;
+  top: 100px;
+}
+
+.poster-wrapper {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+}
+
+.person-poster-img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Правая колонка: имя и мета */
+.person-column-right {
+  flex: 1;
+}
+
+.person-title {
+  margin: 0;
+  font-size: 2.8rem;
+}
+
+.person-original {
+    font-size: 1.4rem;
+    color: #aaa;
+    margin: 0;
+    position: unset;
+}
+
+.person-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 1.15rem;
+  color: #ddd;
+}
+
+.person-meta p {
+  margin: 0;
+}
+
+.person-meta strong {
+  color: white;
+  font-weight: 600;
+}
+
+/* Нижний блок: фильмы (как было) */
+.person-films h3 {
+  margin: 0 0 32px;
+  font-size: 2rem;
+}
+
+.movies-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 24px;
+}
+
+.person-film-wrapper {
+  position: relative;
+}
+
+.nomination-badge {
+  position: absolute;
+  top: -14px;
+  left: -12px;
+  z-index: 10;
+  background: #2d2d2d;
+  color: #ddd;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  white-space: nowrap;
+  pointer-events: none;
+  hyphens: auto;
+  width: min-content;
+}
+
+.nomination-badge.winner {
+  background: #B29930;
+  color: #000;
+  font-weight: 700;
+}
+
+/* Загрузка и ошибки */
+.person-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 80vh;
+  color: #fff;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}

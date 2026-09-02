@@ -1,12 +1,19 @@
+// src/pages/Home.jsx
 import { useState, useEffect, useRef } from 'react';
-import { getOscarsByRange } from '../../data/oscars-loader.js';
+import { getDatabase, ref, get } from 'firebase/database';
 import MovieCard from '../../components/MovieCard/MovieCard';
 import loadingSvg from '../../assets/loading.svg';
 import './Home.css';
+import FirebaseUploadButton from '@/components/FirebaseUploadButton';
+
+import { app } from '../../firebase';
+const db = getDatabase(app);
 
 const ITEMS_PER_PAGE = 24;
 const INITIAL_YEARS_BACK = 2;
 const CHUNK_SIZE_YEARS = 2;
+const MIN_YEAR = 1927;
+const CURRENT_YEAR = 2026;
 
 function Home() {
   const [bestPictureNominees, setBestPictureNominees] = useState([]);
@@ -14,50 +21,50 @@ function Home() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState(null);
-  const [oldestLoadedYear, setOldestLoadedYear] = useState(3000);
+  const [oldestLoadedYear, setOldestLoadedYear] = useState(CURRENT_YEAR + 1);
   const loaderRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function initialLoad() {
+    async function loadInitial() {
       setIsLoading(true);
       setError(null);
+      setBestPictureNominees([]);
 
       try {
-        const startYear = 2026 - INITIAL_YEARS_BACK;
-        const data = await getOscarsByRange(startYear, 2026);
+        const start = CURRENT_YEAR - INITIAL_YEARS_BACK;
+        const nominees = [];
+
+        for (let y = CURRENT_YEAR; y >= start; y--) {
+          const snapshot = await get(ref(db, `oscars/${y}`));
+          if (snapshot.exists()) {
+            const yearFilms = snapshot.val() || [];
+            const bestPictureFilms = yearFilms.filter(film =>
+              film.oscar?.some(nom => nom.name?.trim() === "Лучший фильм")
+            );
+
+            bestPictureFilms.forEach(film => {
+              film.year = y;
+              nominees.push(film);
+            });
+          }
+        }
 
         if (cancelled) return;
 
-        const movies = data.flatMap(group => group.films || []);
-
-        const nominees = movies
-          .filter(movie =>
-            movie?.oscar?.some(nom => {
-              const name = (nom?.name || '').trim().toLowerCase();
-              return (
-                name === 'лучший фильм' ||
-                name === 'best picture' ||
-                name.includes('outstanding picture') ||
-                name.includes('outstanding production')
-              );
-            })
-          )
-          .sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
-
+        nominees.sort((a, b) => b.year - a.year);
         setBestPictureNominees(nominees);
-        setOldestLoadedYear(startYear);
+        setOldestLoadedYear(nominees.length > 0 ? Math.min(...nominees.map(m => m.year)) : start);
       } catch (err) {
-        console.error('Ошибка первичной загрузки', err);
+        console.error('Ошибка загрузки:', err);
         setError('Не удалось загрузить номинантов');
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
 
-    initialLoad();
-
+    loadInitial();
     return () => { cancelled = true; };
   }, []);
 
@@ -66,68 +73,76 @@ function Home() {
 
     const observer = new IntersectionObserver(
       entries => {
-        if (!entries[0].isIntersecting || isLoading || isLoadingMore) return;
-
-        if (visibleCount >= bestPictureNominees.length - ITEMS_PER_PAGE * 1.5) {
+        if (entries[0].isIntersecting && !isLoading && !isLoadingMore && oldestLoadedYear > MIN_YEAR) {
+          console.log('Скролл до конца — подгружаем старые годы');
           loadOlderChunk();
-        } else {
-          setVisibleCount(prev => Math.min(prev + ITEMS_PER_PAGE, bestPictureNominees.length));
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.5, rootMargin: '400px' }
     );
 
     observer.observe(loaderRef.current);
     return () => observer.disconnect();
-  }, [bestPictureNominees.length, visibleCount, isLoading, isLoadingMore]);
+  }, [bestPictureNominees, oldestLoadedYear, isLoading, isLoadingMore]);
 
   const loadOlderChunk = async () => {
-    if (oldestLoadedYear <= 1927) return;
+    if (isLoadingMore || oldestLoadedYear <= MIN_YEAR) return;
 
     setIsLoadingMore(true);
+    console.log('Подгрузка старых годов, текущий oldest:', oldestLoadedYear);
 
     try {
-      const endYear = oldestLoadedYear - 1;
-      const startYear = Math.max(1927, endYear - CHUNK_SIZE_YEARS + 1);
+      const end = oldestLoadedYear - 1;
+      const start = Math.max(MIN_YEAR, end - CHUNK_SIZE_YEARS + 1);
 
-      const data = await getOscarsByRange(startYear, endYear);
-      const newMovies = data.flatMap(group => group.films || []);
+      const newNominees = [];
 
-      const newNominees = newMovies
-        .filter(movie =>
-          movie?.oscar?.some(nom => {
-            const name = (nom?.name || '').trim().toLowerCase();
-            return (
-              name === 'лучший фильм' ||
-              name === 'best picture' ||
-              name.includes('outstanding picture') ||
-              name.includes('outstanding production')
-            );
-          })
-        )
-        .sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+      for (let y = end; y >= start; y--) {
+        const snapshot = await get(ref(db, `oscars/${y}`));
+        if (snapshot.exists()) {
+          const yearFilms = snapshot.val() || [];
+          const bestPictureFilms = yearFilms.filter(film =>
+            film.oscar?.some(nom => nom.name?.trim() === "Лучший фильм")
+          );
 
-      setBestPictureNominees(prev => [...prev, ...newNominees]);
-      setOldestLoadedYear(startYear);
+          bestPictureFilms.forEach(film => {
+            film.year = y;
+            newNominees.push(film);
+          });
+        }
+      }
+
+      if (newNominees.length === 0) {
+        console.log('Нет данных в диапазоне', start, '-', end);
+        setOldestLoadedYear(MIN_YEAR - 1);
+        return;
+      }
+
+      newNominees.sort((a, b) => b.year - a.year);
+
+      setBestPictureNominees(prev => {
+        const updated = [...prev, ...newNominees];
+        const unique = updated.filter((v, i, a) => 
+          a.findIndex(t => t.kinopoiskId === v.kinopoiskId) === i
+        );
+        return unique;
+      });
+
+      // Увеличиваем видимое количество, чтобы новые карточки сразу появились
+      setVisibleCount(prev => prev + newNominees.length);
+
+      setOldestLoadedYear(start);
+      console.log('Подгружено номинантов:', newNominees.length, 'до года', start);
     } catch (err) {
-      console.error('Ошибка подгрузки старых данных', err);
+      console.error('Ошибка подгрузки:', err);
     } finally {
       setIsLoadingMore(false);
     }
   };
 
-  const hasMore = visibleCount < bestPictureNominees.length || oldestLoadedYear > 1927;
+  const hasMore = oldestLoadedYear > MIN_YEAR && !isLoadingMore;
 
-  if (error) {
-    return (
-      <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-        <h1 style={{ color: '#e74c3c' }}>Ошибка</h1>
-        <p>{error}</p>
-      </div>
-    );
-  }
-
-  if (isLoading && bestPictureNominees.length === 0) {
+  if (isLoading) {
     return (
       <div className="loading">
         <img src={loadingSvg} alt="Загрузка..." />
@@ -136,9 +151,19 @@ function Home() {
     );
   }
 
+  if (error) {
+    return (
+      <div style={{ padding: '100px 20px', textAlign: 'center', color: '#e74c3c' }}>
+        <h1>Ошибка</h1>
+        <p>{error}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="home">
       <div className="movies-grid">
+        {/* <FirebaseUploadButton /> */}
         {bestPictureNominees.slice(0, visibleCount).map((movie, idx) => (
           <MovieCard
             key={`${movie.kinopoiskId || 'nom'}-${idx}`}
@@ -148,10 +173,10 @@ function Home() {
       </div>
 
       {hasMore && (
-        <div className="loading-more" ref={loaderRef}>
+        <div className="loading-more" ref={loaderRef} style={{ minHeight: '200px', padding: '40px 0' }}>
           {isLoadingMore
             ? 'Загружаем более ранние годы...'
-            : `Загружено номинантов: ${bestPictureNominees.length}`}
+            : `Загружено номинантов: ${bestPictureNominees.length}. Прокрутите вниз...`}
         </div>
       )}
     </div>

@@ -13,33 +13,8 @@ const PERIODS = [
   '2021-2022', '2023-2024', '2025-2026'
 ];
 
-// Глобальный кэш для полного диапазона
-let fullCache = null;
-let fullCachePromise = null;
-
-async function loadAllData() {
-  if (fullCache) return fullCache;
-  if (fullCachePromise) return fullCachePromise;
-
-  fullCachePromise = (async () => {
-    try {
-      const allChunks = await Promise.all(
-        PERIODS.map(async (period) => {
-          const module = await import(`./oscar_${period}.js`);
-          return module.default || [];
-        })
-      );
-      fullCache = allChunks.flat();
-      return fullCache;
-    } finally {
-      fullCachePromise = null;
-    }
-  })();
-
-  return fullCachePromise;
-}
-
-const cache = new Map(); // кэш отдельных периодов
+// Кэш отдельных периодов (маленький, только по запросу)
+const cache = new Map();
 
 function getPeriodKey(year) {
   for (const p of PERIODS) {
@@ -52,46 +27,78 @@ function getPeriodKey(year) {
 async function loadPeriod(key) {
   if (cache.has(key)) return cache.get(key);
 
-  const module = await import(`./oscar_${key}.js`);
-  const data = module.default || [];
-  cache.set(key, data);
-  return data;
+  try {
+    const module = await import(`./oscar_${key}.js`);
+    const data = module.default || [];
+    cache.set(key, data);
+    return data;
+  } catch (err) {
+    console.error(`Ошибка загрузки периода ${key}:`, err);
+    return [];
+  }
 }
 
-// ────────────────────────────────────────────────
-// Публичные функции
-// ────────────────────────────────────────────────
-
-export async function getOscarsByRange(startYear, endYear) {
-  // Если запрашивается почти весь диапазон → используем полный кэш
-  if (endYear - startYear >= 80) {
-    const all = await loadAllData();
-    return all.filter(g => g.year >= startYear && g.year <= endYear);
+// Полная загрузка всех данных (без постоянного кэша)
+export async function loadAllData() {
+  const all = [];
+  for (const period of PERIODS) {
+    const data = await loadPeriod(period);
+    all.push(...data);
   }
+  return all;
+}
 
-  // Иначе — загружаем только нужные периоды
+// Диапазон (тоже без глобального кэша)
+export async function getOscarsByRange(startYear, endYear) {
   const periods = new Set();
   for (let y = startYear; y <= endYear; y++) {
     const key = getPeriodKey(y);
     if (key) periods.add(key);
   }
 
-  const promises = [...periods].map(loadPeriod);
-  await Promise.all(promises);
-
   const result = [];
-  for (let y = startYear; y <= endYear; y++) {
-    const periodData = cache.get(getPeriodKey(y)) || [];
-    const group = periodData.find(g => g.year === y);
-    if (group) result.push(group);
+  for (const key of periods) {
+    const data = await loadPeriod(key);
+    result.push(...data.filter(g => g.year >= startYear && g.year <= endYear));
   }
-
   return result;
 }
 
-// Для Header — только годы (быстрее)
-export async function getAvailableYears() {
-  const all = await loadAllData();
-  const yearsSet = new Set(all.map(g => g.year).filter(y => Number.isInteger(y)));
-  return [...yearsSet].sort((a, b) => b - a);
+// Статический список годов (0 памяти, без загрузки)
+export function getAvailableYears() {
+  const years = [];
+  PERIODS.forEach(p => {
+    const [s, e = s] = p.split('-').map(Number);
+    for (let y = s; y <= e; y++) years.push(y);
+  });
+  return [...new Set(years)].sort((a, b) => b - a);
+}
+
+// Статический список жанров (твой)
+export function getAvailableGenres() {
+  const genreMap = {
+    drama: "драма",
+    comedy: "комедия",
+    melodrama: "мелодрама",
+    biography: "биография",
+    historical: "исторический",
+    fantasy: "фантастика",
+    thriller: "триллер",
+    crime: "криминал",
+    war: "военный",
+    animation: "анимация",
+    documentary: "документальный",
+    musical: "мюзикл",
+    adventure: "приключения",
+    horror: "ужасы",
+  };
+
+  return Object.entries(genreMap)
+    .map(([slug, label]) => ({ slug, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// Очистка кэша по необходимости
+export function clearCache() {
+  cache.clear();
 }

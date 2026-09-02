@@ -1,91 +1,118 @@
+// src/components/PersonCard/PersonCard.jsx
+import { useNavigate } from 'react-router-dom';
 import './PersonCard.css';
 
 function PersonCard({
-  movie,
+  movie,                     // фильм (контекст) — нужен только в режиме номинаций
+  person: passedPerson,      // конкретная персона — приоритетный вариант (поиск)
   nominationContext = '',
   isWinner = false,
 }) {
-  // Находим нужную номинацию и первого человека в persons
-  const relevantNom = movie.oscar?.find(
-    (nom) => nom.name?.trim() === nominationContext
-  );
-  const person = relevantNom?.persons?.[0] || {};
+  const navigate = useNavigate();
 
-  const handleCardClick = () => {
-    if (movie.webUrl) {
+  // Определяем, в каком режиме работаем
+  const isSearchMode = !!passedPerson;
+
+  // Персона: приоритет — переданная напрямую (поиск), иначе — из номинации
+  let person = passedPerson || null;
+
+  if (!person) {
+    const relevantNom = movie?.oscar?.find(
+      (nom) => nom.name?.trim() === nominationContext.trim()
+    );
+    person = relevantNom?.persons?.[0] || null;
+  }
+
+  const hasPerson = person && (person.nameRu || person.nameEn);
+
+  const handlePersonClick = (e) => {
+    e.stopPropagation();
+    if (person?.kinopoiskId || person?.id) {
+      const pid = person.kinopoiskId || person.id;
+      navigate(`/person/${pid}`, { state: person }); // ← передаём объект персоны
+    }
+  };
+
+  const handleFilmClick = (e) => {
+    e.stopPropagation();
+    if (movie?.webUrl) {
       window.open(movie.webUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
-  // Fallback на обычную карточку фильма, если человека нет
-  if (!person || (!person.nameRu && !person.nameEn)) {
+  // Если персоны нет — карточка фильма
+  if (!hasPerson) {
     return (
       <div
         className={`movie-card ${isWinner ? 'winner' : ''}`}
-        onClick={handleCardClick}
+        onClick={handleFilmClick}
         role="button"
         tabIndex={0}
-        style={{ cursor: movie.webUrl ? 'pointer' : 'default' }}
+        style={{ cursor: movie?.webUrl ? 'pointer' : 'default' }}
       >
         <img
-          src={movie.posterUrlPreview || movie.posterUrl || '/placeholder.jpg'}
-          alt={movie.nameRu || movie.nameOriginal}
+          src={movie?.posterUrlPreview || movie?.posterUrl || '/placeholder.jpg'}
+          alt={movie?.nameRu || movie?.nameOriginal}
           loading="lazy"
         />
-        <h3 className="title">{movie.nameRu || movie.nameOriginal || '—'}</h3>
+        <h3 className="title">{movie?.nameRu || movie?.nameOriginal || '—'}</h3>
         <div className="meta">
-          <span>{movie.year || '—'}</span> /{' '}
-          <span>{movie.genres?.[0]?.genre || '—'}</span> /{' '}
-          <span>{movie.countries?.[0]?.country || '—'}</span>
+          <span>{movie?.year || '—'}</span> /{' '}
+          <span>{movie?.genres?.[0]?.genre || '—'}</span> /{' '}
+          <span>{movie?.countries?.[0]?.country || '—'}</span>
         </div>
       </div>
     );
   }
 
-  // Основной режим персоны
-  const personUrl =
-    person.webUrl ||
-    `https://www.kinopoisk.ru/name/${person.kinopoiskId || person.id}/`;
-
+  // Карточка персоны
   return (
     <div
       className={`movie-card person-card ${isWinner ? 'winner' : ''}`}
-      onClick={handleCardClick}
+      onClick={handlePersonClick}
       role="button"
       tabIndex={0}
-      style={{ cursor: movie.webUrl ? 'pointer' : 'default' }}
+      style={{ cursor: 'pointer' }}
     >
-      {/* Клик по фото → страница человека */}
-      <a
-        href={personUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="person-photo-link"
-        onClick={(e) => e.stopPropagation()}
-      >
+      {/* Фото персоны */}
+      <div className="person-photo-link" onClick={handlePersonClick}>
         <img
           src={person.posterUrl || person.posterUrlPreview || '/placeholder-person.jpg'}
           alt={person.nameRu || person.nameEn || 'Персона'}
           className="person-photo"
           loading="lazy"
         />
-      </a>
-
-      <div className="person-info">
-        <a
-          href={personUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="person-name"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {person.nameRu || person.nameEn || '—'}
-        </a>
-        <span className="separator"> — </span>
-        <span className="film-title">
-          {movie.nameRu || movie.nameOriginal || '—'}
-        </span>
       </div>
+
+      {/* Информация */}
+      <div className="person-info">
+        {/* Имя персоны */}
+        <span className="person-name">
+          {person.nameRu || person.nameEn || '—'}
+        </span>
+
+        {/* В режиме номинаций показываем фильм после имени */}
+        {!isSearchMode && (
+          <>
+            <span className="separator"> — </span>
+            <span
+              className="film-title"
+              onClick={handleFilmClick}
+            >
+              {movie?.nameRu || movie?.nameOriginal || '—'}
+            </span>
+          </>
+        )}
+
+        {/* В режиме поиска показываем только год (если есть) */}
+        {isSearchMode && movie?.year && (
+          <span className="year"> ({movie.year})</span>
+        )}
+      </div>
+
+      {isWinner && (
+        <div className="winner-badge">Победитель</div>
+      )}
     </div>
   );
 }

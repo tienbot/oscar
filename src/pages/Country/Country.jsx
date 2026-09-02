@@ -174,7 +174,7 @@ function CountryPage() {
         alignItems: 'center',
         gap: '16px'
       }}>
-        <img src={loadingSvg} alt="Загрузка..." style={{ width: '64px', height: '64px' }} />
+        <img src={loadingSvg} alt="Загрузка..." />
         <p>Загрузка фильмов из {countryName}...</p>
       </div>
     );
@@ -221,15 +221,7 @@ function CountryPage() {
               }}>
                 {section.films.map((entry, idx) => (
                   <div key={`${entry.kinopoiskId}-${idx}`} className={entry.isWinner ? 'winner' : ''}>
-                    {personNominations.has(section.nominationName) ? (
-                      <PersonCard 
-                        movie={entry} 
-                        nominationContext={section.nominationName} 
-                        isWinner={entry.isWinner} 
-                      />
-                    ) : (
-                      <MovieCard movie={entry} isWinner={entry.isWinner} />
-                    )}
+                    <MovieCard movie={entry} isWinner={entry.isWinner} />
                   </div>
                 ))}
               </div>
@@ -243,11 +235,7 @@ function CountryPage() {
           ref={loaderRef} 
           style={{ textAlign: 'center', padding: '50px 0', color: '#777' }}
         >
-          {loadingMore ? (
-            <img src={loadingSvg} alt="Загрузка..." style={{ width: '48px', height: '48px' }} />
-          ) : (
-            'Прокрутите вниз для загрузки более ранних годов'
-          )}
+          {loadingMore ? (<img src={loadingSvg} alt="Загрузка..." />) : ('')}
         </div>
       )}
     </div>

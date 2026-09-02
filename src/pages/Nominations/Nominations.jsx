@@ -1,10 +1,14 @@
 // src/pages/Nominations.jsx
 import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { getOscarsByRange } from '@/data/oscars-loader.js';
+import { getDatabase, ref, get } from 'firebase/database';
 import MovieCard from '@/components/MovieCard/MovieCard';
 import PersonCard from '@/components/PersonCard/PersonCard';
 import loadingSvg from '@/assets/loading.svg';
+
+// Подключи Firebase (замени путь на свой)
+import { app } from '@/firebase';
+const db = getDatabase(app);
 
 const slugToRussianTitle = {
   "best-picture":                 "Лучший фильм",
@@ -48,19 +52,16 @@ function Nominations() {
   const russianTitle = slugToRussianTitle[slug];
   const isPersonCategory = PERSON_SLUGS.has(slug);
 
-  const [yearsData, setYearsData] = useState([]); // { year, films: [...] }
+  const [yearsData, setYearsData] = useState([]); // массив { year, films }
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [oldestLoadedYear, setOldestLoadedYear] = useState(3000);
   const loaderRef = useRef(null);
 
-    // Меняем заголовок вкладки браузера
   useEffect(() => {
-    document.title = `${russianTitle}`;
-    return () => {
-      document.title = 'Oscar Films';
-    };
+    document.title = `${russianTitle || 'Oscar Films'}`;
+    return () => { document.title = 'Oscar Films'; };
   }, [russianTitle]);
 
   useEffect(() => {
@@ -75,16 +76,26 @@ function Nominations() {
     async function initialLoad() {
       setLoading(true);
       setError(null);
+      setYearsData([]); // ← сразу очищаем старые данные
 
       try {
         const currentYear = 2026;
         const start = currentYear - INITIAL_YEARS_BACK;
-        const data = await getOscarsByRange(start, currentYear);
+
+        const groups = [];
+        for (let y = currentYear; y >= start; y--) {
+          const snapshot = await get(ref(db, `oscars/${y}`));
+          if (snapshot.exists()) {
+            groups.push({
+              year: y,
+              films: snapshot.val() || []
+            });
+          }
+        }
 
         if (cancelled) return;
 
-        const processed = processData(data, russianTitle);
-
+        const processed = processData(groups, russianTitle);
         setYearsData(processed);
         setOldestLoadedYear(start);
       } catch (err) {
@@ -96,7 +107,6 @@ function Nominations() {
     }
 
     initialLoad();
-
     return () => { cancelled = true; };
   }, [slug, russianTitle]);
 
@@ -114,7 +124,7 @@ function Nominations() {
 
     observer.observe(loaderRef.current);
     return () => observer.disconnect();
-  }, [yearsData, oldestLoadedYear, loading, loadingMore, russianTitle, slug]);
+  }, [yearsData, oldestLoadedYear, loading, loadingMore]);
 
   const processData = (groups, title) => {
     const yearMap = new Map();
@@ -122,26 +132,52 @@ function Nominations() {
     groups.forEach(group => {
       if (!group.year) return;
 
+      const entries = [];
+
       group.films.forEach(film => {
-        const nom = film.oscar?.find(n => n.name?.trim() === title);
-        if (nom) {
-          if (!yearMap.has(group.year)) yearMap.set(group.year, []);
-          yearMap.get(group.year).push({
+        // Находим номинацию с точным названием
+        const matchingNoms = film.oscar?.filter(n => n.name?.trim() === title.trim()) || [];
+
+        matchingNoms.forEach(nom => {
+          // Берём человека ИЗ ЭТОЙ НОМИНАЦИИ (самое важное!)
+          let person = nom.person || nom.persons?.[0] || {
+            nameRu: nom.name || 'Unknown',
+            nameEn: '',
+            posterUrl: nom.posterUrl || nom.posterUrlPreview || film.posterUrl || '/placeholder-person.jpg',
+            posterUrlPreview: nom.posterUrlPreview || film.posterUrlPreview
+          };
+
+          // Если persons — массив, берём первого (обычно так)
+          if (Array.isArray(person)) person = person[0];
+
+          const entry = {
             ...film,
             isWinner: nom.win || false,
-            // сохраняем контекст для PersonCard
             nominationName: title,
-          });
-        }
+            oscar: [{
+              name: title,
+              persons: [person],           // ← передаём конкретного человека
+              win: nom.win
+            }]
+          };
+
+          entries.push(entry);
+        });
       });
+
+      if (entries.length > 0) {
+        entries.sort((a, b) => (b.isWinner ? 1 : 0) - (a.isWinner ? 1 : 0));
+        yearMap.set(group.year, entries);
+      }
     });
 
+    // Сортировка годов от новых к старым
     return Array.from(yearMap.entries())
+      .sort((a, b) => b[0] - a[0])
       .map(([year, films]) => ({
         year,
-        films: films.sort((a, b) => (b.isWinner ? 1 : 0) - (a.isWinner ? 1 : 0)),
-      }))
-      .sort((a, b) => b.year - a.year);
+        films,
+      }));
   };
 
   const loadOlderChunk = async () => {
@@ -153,8 +189,18 @@ function Nominations() {
       const end = oldestLoadedYear - 1;
       const start = Math.max(MIN_YEAR, end - CHUNK_SIZE_YEARS + 1);
 
-      const data = await getOscarsByRange(start, end);
-      const newChunks = processData(data, russianTitle);
+      const groups = [];
+      for (let y = end; y >= start; y--) {
+        const snapshot = await get(ref(db, `oscars/${y}`));
+        if (snapshot.exists()) {
+          groups.push({
+            year: y,
+            films: snapshot.val() || []
+          });
+        }
+      }
+
+      const newChunks = processData(groups, russianTitle);
 
       setYearsData(prev => [...prev, ...newChunks]);
       setOldestLoadedYear(start);
@@ -167,10 +213,13 @@ function Nominations() {
 
   const hasMore = oldestLoadedYear > MIN_YEAR;
 
-  if (loading && yearsData.length === 0) {
-    return <div style={{ padding: '120px 20px', textAlign: 'center' }}>
+  if (loading) {
+    return (
+      <div style={{ padding: '120px 20px', textAlign: 'center' }}>
         <img src={loadingSvg} alt="Загрузка..." />
-      </div>;
+        <p>Загрузка номинаций из базы...</p>
+      </div>
+    );
   }
 
   if (error) {
@@ -181,7 +230,7 @@ function Nominations() {
     <div style={{ padding: '20px' }}>
       <h1>{russianTitle}</h1>
 
-      {yearsData.length === 0 && !loading && (
+      {yearsData.length === 0 && (
         <p style={{ textAlign: 'center', color: '#888' }}>
           Данных по этой номинации пока нет
         </p>
@@ -194,8 +243,7 @@ function Nominations() {
             marginBottom: '16px',
             borderBottom: '1px solid #444',
             paddingBottom: '8px',
-          }}>{year}
-          </h2>
+          }}>{year}</h2>
 
           <div className={`movies-grid ${isPersonCategory ? 'person-mode' : ''}`} style={{
             display: 'grid',
