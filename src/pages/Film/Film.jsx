@@ -129,7 +129,7 @@ function FilmPage() {
               Подробнее на Кинопоиске →
             </a>
             <a
-              href={`https://www.sspoisk.ru/film/${film.kinopoiskId}/`}
+              href={`https://kinokino.win/film/${film.kinopoiskId}/`}
               target='_blank'
               rel='noopener noreferrer'
               className='kp-link'

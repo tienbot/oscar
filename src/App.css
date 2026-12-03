@@ -13,6 +13,5 @@ body{
 h2{
   position: sticky;
   top: 90px;
-  background-color: #242424;
   z-index: 10;;
 }

@@ -134,7 +134,7 @@ function CeremonyPage() {
             <a href={ceremony?.webUrl} target="_blank" rel="noopener noreferrer" className="kp-link">
               Подробнее на Кинопоиске →
             </a>
-            <a href={`https://www.sspoisk.ru/film/${ceremony?.kinopoiskId}/`} target="_blank" rel="noopener noreferrer" className="kp-link">
+            <a href={`https://kinokino.win/film/${ceremony?.kinopoiskId}/`} target="_blank" rel="noopener noreferrer" className="kp-link">
               Смотреть →
             </a>
           </div>
